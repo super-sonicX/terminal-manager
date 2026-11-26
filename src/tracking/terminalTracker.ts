@@ -1,5 +1,7 @@
 import * as vscode from 'vscode';
 import * as os from 'os';
+import { codexResumeCommand, validCodexTarget } from './codex';
+import { isIdleLinuxShell } from './idleShell';
 import { StateRepository } from '../state/storage';
 import { TerminalStateEntry, WorkspaceTerminalState, emptyState, shouldPersist } from '../state/types';
 import { correlateClaudeSession, listSessionFilesSync, createCancelToken, CorrelationCancelToken } from '../claude/sessionCorrelator';
@@ -31,6 +33,7 @@ export class TerminalTracker implements vscode.Disposable {
   private readonly entries = new Map<vscode.Terminal, TerminalStateEntry>();
   private readonly disposables: vscode.Disposable[] = [];
   private readonly pendingCorrelations = new Map<vscode.Terminal, CorrelationCancelToken>();
+  private readonly revivedCodex = new Map<vscode.Terminal, number>();
   private readonly pids = new Map<vscode.Terminal, number>();
   private saveTimer: NodeJS.Timeout | undefined;
   private renamePollTimer: NodeJS.Timeout | undefined;
@@ -67,6 +70,9 @@ export class TerminalTracker implements vscode.Disposable {
       const terminal = terminals[i];
       const pid = resolvedPids[i];
       const adopt = pickBestAdoptionMatch(byName.get(terminal.name), pid);
+      if (adopt?.kind === 'codex' && adopt.pid && pid && adopt.pid !== pid) {
+        this.revivedCodex.set(terminal, pid);
+      }
       this.onOpen(terminal, adopt);
       if (pid !== undefined) {
         this.pids.set(terminal, pid);
@@ -81,7 +87,7 @@ export class TerminalTracker implements vscode.Disposable {
   /** Resolves and caches a newly-opened terminal's pid, merging it into whatever entry exists once known. */
   private capturePid(terminal: vscode.Terminal): void {
     void terminal.processId.then((pid) => {
-      if (pid === undefined || this.pids.has(terminal)) {
+      if (pid === undefined || this.pids.has(terminal) || !this.entries.has(terminal)) {
         return;
       }
       this.pids.set(terminal, pid);
@@ -102,12 +108,45 @@ export class TerminalTracker implements vscode.Disposable {
     return counts;
   }
 
+  trackRestored(terminal: vscode.Terminal, entry: TerminalStateEntry): void {
+    if (entry.kind === 'codex') {
+      this.entries.set(terminal, { ...entry, pid: undefined });
+      this.capturePid(terminal);
+      this.scheduleSave();
+    }
+  }
+
+  async linkCodex(terminal: vscode.Terminal, target: string): Promise<void> {
+    if (!validCodexTarget(target)) { return; }
+    const cwd = terminal.shellIntegration?.cwd?.fsPath ?? this.entries.get(terminal)?.cwd ?? bestEffortCwd(terminal);
+    this.entries.set(terminal, { kind: 'codex', name: terminal.name, cwd, resumeTarget: target });
+    await this.flush();
+  }
+
+  resumeCodex(terminal: vscode.Terminal): boolean {
+    const entry = this.entries.get(terminal);
+    if (entry?.kind !== 'codex') { return false; }
+    this.revivedCodex.delete(terminal);
+    terminal.sendText(codexResumeCommand(entry.resumeTarget));
+    return true;
+  }
+
+  async resumeRevivedCodex(): Promise<void> {
+    for (const [terminal, pid] of this.revivedCodex) {
+      if (await isIdleLinuxShell(pid) && this.revivedCodex.has(terminal)) {
+        this.resumeCodex(terminal);
+      }
+    }
+    this.revivedCodex.clear();
+  }
+
   /** Cancels any pending debounce and writes immediately -- used on deactivate(). */
   async flush(): Promise<void> {
     if (this.saveTimer) {
       clearTimeout(this.saveTimer);
       this.saveTimer = undefined;
     }
+    this.checkForRenames(false);
     await this.saveNow();
   }
 
@@ -122,7 +161,7 @@ export class TerminalTracker implements vscode.Disposable {
     this.disposables.forEach((d) => d.dispose());
   }
 
-  private checkForRenames(): void {
+  private checkForRenames(schedule = true): void {
     let changed = false;
     for (const [terminal, entry] of this.entries) {
       const renamed = renamedEntry(terminal.name, entry);
@@ -131,7 +170,7 @@ export class TerminalTracker implements vscode.Disposable {
         changed = true;
       }
     }
-    if (changed) {
+    if (changed && schedule) {
       this.scheduleSave();
     }
   }
@@ -147,6 +186,7 @@ export class TerminalTracker implements vscode.Disposable {
       this.entries.set(terminal, { ...adopt, name: terminal.name });
       return;
     }
+    if (this.entries.has(terminal)) { return; }
     const entry = buildEntryForNewTerminal(terminal.name, bestEffortCwd(terminal));
     log(`onDidOpenTerminal name="${terminal.name}" classifiedAs="${entry.kind}"`);
     this.entries.set(terminal, entry);
@@ -180,8 +220,12 @@ export class TerminalTracker implements vscode.Disposable {
     const entry = this.entries.get(terminal);
     log(`onDidCloseTerminal name="${terminal.name}" kind="${entry?.kind}"`);
     this.cancelPendingCorrelation(terminal);
+    // A window closing can deliver several close events before deactivate().
+    // Keep these entries in the final snapshot, including their session links.
+    if (terminal.exitStatus?.reason === vscode.TerminalExitReason.Shutdown) { return; }
     this.entries.delete(terminal);
     this.pids.delete(terminal);
+    this.revivedCodex.delete(terminal);
     this.scheduleSave();
   }
 
@@ -204,14 +248,14 @@ export class TerminalTracker implements vscode.Disposable {
   }
 
   private onCommandStart(e: vscode.TerminalShellExecutionStartEvent): void {
+    this.revivedCodex.delete(e.terminal);
     const commandLine = e.execution.commandLine.value;
     const cwd = e.execution.cwd?.fsPath ?? bestEffortCwd(e.terminal);
     const name = e.terminal.name;
 
     const entry = buildEntryForCommand(commandLine, name, cwd);
-    // Redacted here too, not just in the stored entry -- this log line would
-    // otherwise be a second place a secret ends up readable on disk.
-    log(`onDidStartTerminalShellExecution name="${name}" commandLine="${redactSecrets(commandLine)}" classifiedAs="${entry.kind}"`);
+    const logCommand = entry.kind === 'codex' ? 'codex' : redactSecrets(commandLine);
+    log(`onDidStartTerminalShellExecution name="${name}" commandLine="${logCommand}" classifiedAs="${entry.kind}"`);
     this.entries.set(e.terminal, entry);
     this.scheduleSave();
 
@@ -228,6 +272,9 @@ export class TerminalTracker implements vscode.Disposable {
 
   private onCommandEnd(e: vscode.TerminalShellExecutionEndEvent): void {
     log(`onDidEndTerminalShellExecution name="${e.terminal.name}" exitCode=${e.exitCode}`);
+    // VS Code can lose the shell on disconnect without observing an exit status.
+    if ((e.exitCode === undefined || e.terminal.exitStatus?.reason === vscode.TerminalExitReason.Shutdown)
+      && this.entries.get(e.terminal)?.kind === 'codex') { return; }
     const reverted = revertToPlainOnCommandEnd(this.entries.get(e.terminal), e.terminal.name);
     if (reverted) {
       this.cancelPendingCorrelation(e.terminal); // claude exited, no point still hunting for its session file
@@ -293,7 +340,7 @@ export class TerminalTracker implements vscode.Disposable {
 
   private async saveNow(): Promise<void> {
     const state = emptyState();
-    state.terminals = Array.from(this.entries.values());
+    state.terminals = Array.from(this.entries, ([terminal, entry]) => ({ ...entry, pid: this.pids.get(terminal) ?? entry.pid }));
 
     if (!shouldPersist(state)) {
       log('saveNow: 0 entries -- skipping write to avoid clobbering saved state on window close');

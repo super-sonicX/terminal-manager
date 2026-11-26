@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import * as path from 'path';
 import * as fs from 'fs/promises';
 
-export const EXTENSION_ID = 'jeremyfriesen.terminal-state-manager';
+export const EXTENSION_ID = 'super-sonicx.terminal-state-manager';
 
 export async function activateExtension(): Promise<vscode.Extension<unknown>> {
   const ext = vscode.extensions.getExtension(EXTENSION_ID);

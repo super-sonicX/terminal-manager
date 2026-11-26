@@ -1,19 +1,19 @@
 {
   "name": "terminal-state-manager",
-  "displayName": "Terminal State Manager",
-  "description": "Saves and restores your terminals (Claude Code sessions, docker/podman/kubectl log watchers, SSH sessions, plain shells) across VS Code restarts.",
-  "version": "0.1.0",
-  "publisher": "jeremyfriesen",
+  "displayName": "Terminal State Manager (Codex fork)",
+  "description": "Restore named terminals, Codex and Claude Code sessions, and watched commands across VS Code restarts.",
+  "version": "0.2.0",
+  "publisher": "super-sonicx",
   "license": "MIT",
   "icon": "images/icon.png",
   "repository": {
     "type": "git",
-    "url": "https://github.com/JeremyFriesen/terminal-manager.git"
+    "url": "https://github.com/super-sonicX/terminal-manager.git"
   },
   "bugs": {
-    "url": "https://github.com/JeremyFriesen/terminal-manager/issues"
+    "url": "https://github.com/super-sonicX/terminal-manager/issues"
   },
-  "homepage": "https://github.com/JeremyFriesen/terminal-manager#readme",
+  "homepage": "https://github.com/super-sonicX/terminal-manager#readme",
   "engines": {
     "vscode": "^1.93.0"
   },
@@ -23,6 +23,7 @@
   "keywords": [
     "terminal",
     "session",
+    "codex",
     "claude",
     "docker",
     "podman",
@@ -65,6 +66,18 @@
       {
         "command": "terminalManager.disableLogging",
         "title": "Terminal State Manager: Disable Logging"
+      },
+      {
+        "command": "terminalManager.linkCodex",
+        "title": "Terminal State Manager: Link Active Terminal to Codex Session"
+      },
+      {
+        "command": "terminalManager.resumeCodex",
+        "title": "Terminal State Manager: Resume Codex in Active Terminal"
+      },
+      {
+        "command": "terminalManager.recoverWindowList",
+        "title": "Terminal State Manager: Recover Saved Window List"
       }
     ],
     "configuration": {
@@ -126,5 +139,8 @@
     "mocha": "^11.7.6",
     "typescript": "^5.x",
     "vitest": "^4.1.10"
-  }
+  },
+  "extensionKind": [
+    "workspace"
+  ]
 }

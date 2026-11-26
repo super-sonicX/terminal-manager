@@ -1,4 +1,7 @@
+import { classifyCodex } from './codex';
+
 export type ClassificationResult =
+  | { kind: 'codex'; resumeTarget?: string; launchCwd?: string }
   | { kind: 'claude' }
   | { kind: 'watched-command'; label: string }
   | { kind: 'plain' };
@@ -69,6 +72,10 @@ export function extractResumeSessionId(commandLine: string): string | undefined 
 }
 
 export function classifyCommand(commandLine: string): ClassificationResult {
+  const codex = classifyCodex(commandLine);
+  if (codex) {
+    return codex;
+  }
   if (CLAUDE_COMMAND_RE.test(commandLine)) {
     return { kind: 'claude' };
   }

@@ -1,6 +1,6 @@
 .vscode/**
 .vscode-test/**
-.vscode-test.mjs
+.vscode-test*.mjs
 out/test/**
 src/**
 .gitignore

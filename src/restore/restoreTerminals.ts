@@ -1,11 +1,11 @@
 import * as vscode from 'vscode';
-import { StateRepository } from '../state/storage';
+import { WorkspaceTerminalState } from '../state/types';
 import { entriesToCreate, resumeCommandFor } from './restorePlan';
+import { TerminalTracker } from '../tracking/terminalTracker';
 import { sleep } from '../sleep';
 
-export async function restoreTerminals(repository: StateRepository, skipNameCounts: ReadonlyMap<string, number> = new Map()): Promise<void> {
-  const state = await repository.load();
-  const toCreate = entriesToCreate(state.terminals, skipNameCounts);
+export async function restoreTerminals(state: WorkspaceTerminalState, tracker: TerminalTracker): Promise<void> {
+  const toCreate = entriesToCreate(state.terminals, tracker.currentNameCounts());
   const staggerMs = vscode.workspace.getConfiguration('terminalManager').get<number>('restoreStaggerMs', 150);
 
   // Staggered rather than a tight loop -- restoring many terminals at once
@@ -14,6 +14,7 @@ export async function restoreTerminals(repository: StateRepository, skipNameCoun
   for (let i = 0; i < toCreate.length; i++) {
     const entry = toCreate[i];
     const terminal = vscode.window.createTerminal({ name: entry.name, cwd: entry.cwd });
+    tracker.trackRestored(terminal, entry);
     const command = resumeCommandFor(entry);
     if (command) {
       terminal.sendText(command);

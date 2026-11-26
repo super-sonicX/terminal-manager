@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0
+
+- Restore OpenAI Codex by session UUID or saved name in named terminal tabs. Link an already running conversation from the Command Palette.
+- Save folderless Remote-SSH terminal lists on the guest and recover them after reconnecting with a new window.
+- Save terminal state through serialized file replacements and keep terminal entries when VS Code reports a window shutdown.
+
 ## Unreleased
 
 - Generalized the `docker-logs` entry kind into `watched-command`, covering `docker`/`podman logs` (all their variants), `docker`/`podman compose up`, `kubectl logs -f`, `kubectl port-forward`, `tail -f`, `Get-Content -Wait`, `journalctl -f`, and `ssh`. **Breaking for existing saved state**: any `.vscode/terminal-state-manager.json` with an old `"kind": "docker-logs"` entry won't be recognized on the next restore (it just opens as an untracked terminal until a new command reclassifies it) — no state file migration was written since this hasn't shipped yet.

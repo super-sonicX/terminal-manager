@@ -1,3 +1,4 @@
+import * as path from 'path';
 import { TerminalStateEntry } from '../state/types';
 import { classifyCommand, classifyTerminalName, extractResumeSessionId } from './classify';
 import { redactSecrets } from './redact';
@@ -56,6 +57,11 @@ export function pickBestAdoptionMatch(candidates: TerminalStateEntry[] | undefin
 export function buildEntryForCommand(commandLine: string, name: string, cwd: string): TerminalStateEntry {
   const classification = classifyCommand(commandLine);
   switch (classification.kind) {
+    case 'codex':
+      return {
+        kind: 'codex', name, cwd: classification.launchCwd ? path.resolve(cwd, classification.launchCwd) : cwd,
+        resumeTarget: classification.resumeTarget,
+      };
     case 'watched-command':
       return { kind: 'watched-command', name, cwd, label: classification.label, command: redactSecrets(commandLine) };
     case 'claude': {

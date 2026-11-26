@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { createStateRepository } from './state/storage';
+import { createStateRepository, emptyWindowTrackingEnabled } from './state/storage';
 import { TerminalTracker } from './tracking/terminalTracker';
 import { restoreTerminals } from './restore/restoreTerminals';
 import { registerCommands, registerDisabledCommands, registerToggleCommands, maybeShowEnablePrompt } from './commands';
@@ -12,7 +12,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   log('activate() start');
 
   const config = vscode.workspace.getConfiguration('terminalManager');
-  const enabled = config.get<boolean>('enabled', false);
+  const enabled = vscode.workspace.workspaceFolders?.length
+    ? config.get<boolean>('enabled', false)
+    : await emptyWindowTrackingEnabled(context);
   log(`activate() terminalManager.enabled = ${enabled}`);
 
   // Registered regardless of enabled state -- "Enable" must work precisely
@@ -29,7 +31,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     return;
   }
 
-  const repository = createStateRepository();
+  const repository = await createStateRepository(context);
   const initialState = await repository.load();
   log(`activate() loaded state: ${initialState.terminals.length} entries [${initialState.terminals.map((t) => `${t.name}:${t.kind}`).join(', ')}]`);
 
@@ -41,11 +43,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
   if (config.get<boolean>('autoRestoreOnStartup', true)) {
     const delayMs = config.get<number>('restoreDelayMs', 1500);
-    setTimeout(() => {
-      const skip = tracker?.currentNameCounts();
-      log(`restore timer firing, skipping already-open names [${Array.from(skip ?? []).map(([n, c]) => `${n}x${c}`).join(', ')}]`);
-      void restoreTerminals(repository, skip);
+    const activeTracker = tracker;
+    const timer = setTimeout(() => {
+      void restoreTerminals(initialState, activeTracker)
+        .then(() => activeTracker.resumeRevivedCodex())
+        .catch((error) => log(`Startup restore failed: ${String(error)}`));
     }, delayMs);
+    context.subscriptions.push({ dispose: () => clearTimeout(timer) });
   }
 }
 

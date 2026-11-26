@@ -12,7 +12,7 @@ import { activateExtension, closeAllTerminals, deleteStateFile, readStateFile, w
  * Every non-plain entry reverts to plain the moment its shell command ends
  * (see revertToPlainOnCommandEnd), and neither `claude` nor `docker` is
  * necessarily installed on the test machine, so each command is chained with
- * `; Start-Sleep -Seconds N` -- the *typed line* (and therefore the
+ * `; sleep N` -- the *typed line* (and therefore the
  * classification) still starts with the real command, but the overall shell
  * execution keeps running past the debounced save, long enough to observe it
  * on disk before it reverts.
@@ -37,7 +37,7 @@ describe('command classification via real shell execution', () => {
     await waitFor(() => terminal.shellIntegration !== undefined, 15000);
 
     const sessionId = '68b141fc-fb9e-46ce-bb39-3b68f8e1ed98';
-    terminal.sendText(`claude --resume ${sessionId}; Start-Sleep -Seconds 6`, true);
+    terminal.sendText(`claude --resume ${sessionId}; sleep 6`, true);
 
     await waitFor(async () => {
       const state = await readStateFile();
@@ -53,7 +53,7 @@ describe('command classification via real shell execution', () => {
     const terminal = vscode.window.createTerminal({ name: 'itest-docker' });
     await waitFor(() => terminal.shellIntegration !== undefined, 15000);
 
-    terminal.sendText('docker logs -f some-container; Start-Sleep -Seconds 6', true);
+    terminal.sendText('docker logs -f some-container; sleep 6', true);
 
     await waitFor(async () => {
       const state = await readStateFile();
@@ -69,7 +69,7 @@ describe('command classification via real shell execution', () => {
     const terminal = vscode.window.createTerminal({ name: 'itest-revert' });
     await waitFor(() => terminal.shellIntegration !== undefined, 15000);
 
-    terminal.sendText('docker logs -f some-container; Start-Sleep -Seconds 2', true);
+    terminal.sendText('docker logs -f some-container; sleep 2', true);
 
     await waitFor(async () => {
       const state = await readStateFile();

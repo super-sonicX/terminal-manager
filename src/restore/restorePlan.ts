@@ -1,3 +1,4 @@
+import { codexResumeCommand } from '../tracking/codex';
 import { TerminalStateEntry } from '../state/types';
 
 /**
@@ -27,6 +28,8 @@ export function entriesToCreate(terminals: readonly TerminalStateEntry[], skipNa
 /** What to type into a freshly created terminal to recreate its state, or undefined for a plain terminal (nothing replayed). */
 export function resumeCommandFor(entry: TerminalStateEntry): string | undefined {
   switch (entry.kind) {
+    case 'codex':
+      return codexResumeCommand(entry.resumeTarget);
     case 'claude':
       return entry.resumeMode === 'exact' && entry.sessionId ? `claude --resume ${entry.sessionId}` : 'claude --resume';
     case 'watched-command':

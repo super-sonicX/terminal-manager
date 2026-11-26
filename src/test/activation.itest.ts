@@ -15,10 +15,13 @@ describe('extension activation', () => {
     assert.strictEqual(ext.isActive, true);
   });
 
-  it('registers all seven commands', async () => {
+  it('registers the extension commands', async () => {
     await activateExtension();
     const all = await vscode.commands.getCommands(true);
     const expected = [
+      'terminalManager.recoverWindowList',
+      'terminalManager.linkCodex',
+      'terminalManager.resumeCodex',
       'terminalManager.saveStateNow',
       'terminalManager.restoreStateNow',
       'terminalManager.clearState',

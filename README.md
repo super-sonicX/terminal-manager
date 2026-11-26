@@ -1,6 +1,21 @@
 # Terminal State Manager
 
-Saves your open terminals to a per-workspace JSON file as they change, and restores them the next time VS Code opens the workspace.
+## Codex support in this fork
+
+This fork of [Jeremy Friesen's Terminal State Manager](https://github.com/JeremyFriesen/terminal-manager) keeps the names of your VS Code terminals and can reopen a saved Codex conversation in each one.
+
+1. Build the VSIX with `npm ci` and `npm run package`. In your connected Remote-SSH window, use **Extensions: Install from VSIX** and select the package on the SSH side. The fork shares command IDs with the original extension, so use one at a time.
+2. Run **Terminal State Manager: Enable** and accept the window reload. Then create and rename your terminals normally.
+3. In a terminal, `codex resume "my case"` or `codex resume <session-uuid>` records the resume target when VS Code shell integration reports the command. A tab rename preserves that target. For an already running conversation, select its terminal and run **Terminal State Manager: Link Active Terminal to Codex Session**. Enter its UUID or unique Codex chat name. You can assign the chat a name inside Codex with `/rename my case`.
+4. Reopen the same workspace after a restart. Missing Codex tabs start in their saved folders and run `codex resume` with their saved targets. A bare `codex`, `codex resume`, or `codex resume --last` opens the interactive picker on recovery unless you link a target. If you change conversations inside a running Codex UI, link the new conversation to update its target.
+
+The fork stores session identifiers and terminal metadata. Codex retains its own conversation history. Use a UUID for duplicate chat names or names containing shell metacharacters. When using a different Codex account or storage directory, resume from the environment that holds the conversation.
+
+On Linux, the extension also checks whether a tab recreated by VS Code has a different shell PID, owns the foreground terminal, and has no child processes. If it cannot establish that the shell is new and idle, it leaves the existing tab alone. At its shell prompt you can use **Terminal State Manager: Resume Codex in Active Terminal**.
+
+### Folderless Remote-SSH windows
+
+**Enable** in an empty window turns tracking on for folderless windows on that SSH machine. Each window saves its own list under the extension's storage directory (`window-lists/*.json`). The same window reuses its list. A new empty window starts with a copy of the most recently saved list on that machine. To choose an older list, run **Terminal State Manager: Recover Saved Window List** and select it by its terminal names and save time. Open folders continue using `.vscode/terminal-state-manager.json`.
 
 ## Enabling it
 

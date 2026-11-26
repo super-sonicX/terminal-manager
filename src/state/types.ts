@@ -11,6 +11,14 @@
  */
 export type TerminalStateEntry =
   | {
+      kind: 'codex';
+      name: string;
+      cwd: string;
+      /** User-supplied session UUID or saved Codex chat name. Missing opens the picker. */
+      resumeTarget?: string;
+      pid?: number;
+    }
+  | {
       kind: 'claude';
       name: string;
       cwd: string;
